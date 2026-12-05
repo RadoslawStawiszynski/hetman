@@ -1,0 +1,14 @@
+//! Hetman: a chess engine written in Rust, built to run in the browser via
+//! WebAssembly. See `README.md` for an overview.
+
+pub mod board;
+pub mod eval;
+pub mod game;
+pub mod search;
+pub mod trainer;
+pub mod wasm;
+pub mod zobrist;
+
+pub use board::{perft, Move, Position, START_FEN};
+pub use game::{san, Game, Status};
+pub use search::{level, Limits, Searcher};
