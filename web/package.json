@@ -1,0 +1,17 @@
+{
+  "name": "hetman-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1"
+  }
+}

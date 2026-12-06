@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Hetman: szachy w przeglądarce z silnikiem napisanym w Rust i skompilowanym do WebAssembly. Tryb trenera, 5 poziomów, własne figury SVG." />
+    <meta name="theme-color" content="#0e1116" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>Hetman – szachy w przeglądarce, silnik w Rust/WebAssembly</title>
+  </head>
+  <body>
+    <div id="sprite"></div>
+    <a class="skip" href="#board" data-i18n="skip">Przejdź do szachownicy</a>
+
+    <header class="top">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><use href="#bN" /></svg>
+        <div>
+          <h1>Hetman</h1>
+          <p data-i18n="brand.tag">Silnik w Rust · WebAssembly · tryb trenera</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-sound" class="chip" type="button" aria-pressed="true"></button>
+        <button id="btn-lang" class="chip" type="button" lang="en"></button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="stage" aria-label="Szachownica" data-i18n-aria="board.label">
+        <div class="player-bar" id="bar-top"></div>
+
+        <div class="board-wrap">
+          <div class="evalbar" id="evalbar" role="img" hidden>
+            <div class="evalbar-fill" id="evalfill"></div>
+            <span class="evalbar-val" id="evalval"></span>
+          </div>
+          <div class="board-frame">
+            <div id="board" class="board" role="group" aria-roledescription="chessboard"></div>
+            <svg id="arrows" class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+            <div id="promo" class="promo" role="dialog" aria-modal="true" hidden></div>
+            <div id="endcard" class="endcard" role="status" hidden></div>
+          </div>
+        </div>
+
+        <div class="player-bar" id="bar-bottom"></div>
+
+        <form id="move-form" class="move-input" autocomplete="off">
+          <label for="move-text" data-i18n="move.label">Wpisz ruch</label>
+          <div class="move-row">
+            <input id="move-text" type="text" inputmode="text" autocapitalize="off" spellcheck="false" maxlength="12" />
+            <button type="submit" class="btn" data-i18n="move.go">Zagraj</button>
+          </div>
+        </form>
+        <p id="status" class="status" role="status"></p>
+        <div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+      </section>
+
+      <aside class="panel">
+        <section class="card" aria-labelledby="h-new">
+          <h2 id="h-new" data-i18n="new.title">Nowa partia</h2>
+
+          <fieldset class="field">
+            <legend data-i18n="new.color">Grasz</legend>
+            <div class="seg" id="seg-color">
+              <label><input type="radio" name="color" value="w" /><span data-i18n="new.white">Białymi</span></label>
+              <label><input type="radio" name="color" value="b" /><span data-i18n="new.black">Czarnymi</span></label>
+              <label><input type="radio" name="color" value="r" /><span data-i18n="new.random">Losowo</span></label>
+            </div>
+          </fieldset>
+
+          <div class="field">
+            <label for="level" class="legend" data-i18n="new.level">Poziom trudności</label>
+            <input id="level" type="range" min="1" max="5" step="1" />
+            <div class="level-name"><span id="level-num"></span> · <strong id="level-name"></strong></div>
+          </div>
+
+          <label class="switch">
+            <input id="trainer" type="checkbox" role="switch" />
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span class="switch-text">
+              <strong data-i18n="new.trainer">Tryb trenera</strong>
+              <small data-i18n="new.trainerHelp">Po każdym ruchu ocena i wskazówka</small>
+            </span>
+          </label>
+
+          <div class="actions">
+            <button id="btn-new" class="btn primary" type="button" data-i18n="new.start">Nowa gra</button>
+            <button id="btn-undo" class="btn" type="button" data-i18n="btn.undo">Cofnij</button>
+            <button id="btn-flip" class="btn" type="button" data-i18n="btn.flip">Obróć planszę</button>
+            <button id="btn-hint" class="btn" type="button" data-i18n="btn.hint">Podpowiedź</button>
+          </div>
+        </section>
+
+        <section class="card trainer" id="card-trainer" aria-labelledby="h-trainer" aria-live="polite">
+          <h2 id="h-trainer" data-i18n="trainer.title">Trener</h2>
+          <div id="trainer-body"></div>
+        </section>
+
+        <section class="card" aria-labelledby="h-moves">
+          <h2 id="h-moves" data-i18n="moves.title">Zapis partii</h2>
+          <div class="nav" role="group" aria-label="Nawigacja">
+            <button id="nav-first" class="icon-btn" type="button" data-i18n-aria="nav.first" data-i18n-title="nav.first">⏮</button>
+            <button id="nav-prev" class="icon-btn" type="button" data-i18n-aria="nav.prev" data-i18n-title="nav.prev">◀</button>
+            <button id="nav-next" class="icon-btn" type="button" data-i18n-aria="nav.next" data-i18n-title="nav.next">▶</button>
+            <button id="nav-last" class="icon-btn" type="button" data-i18n-aria="nav.last" data-i18n-title="nav.last">⏭</button>
+          </div>
+          <ol id="moves" class="moves"></ol>
+        </section>
+
+        <section class="card" aria-labelledby="h-io">
+          <h2 id="h-io" data-i18n="io.title">Pozycja i zapis</h2>
+          <div class="actions">
+            <button id="btn-copy-pgn" class="btn" type="button" data-i18n="io.copyPgn">Kopiuj PGN</button>
+            <button id="btn-dl-pgn" class="btn" type="button" data-i18n="io.downloadPgn">Pobierz PGN</button>
+            <button id="btn-copy-fen" class="btn" type="button" data-i18n="io.copyFen">Kopiuj FEN</button>
+          </div>
+          <label for="fen" class="legend" data-i18n="io.fenLabel">FEN pozycji</label>
+          <div class="move-row">
+            <input id="fen" type="text" spellcheck="false" />
+            <button id="btn-load-fen" class="btn" type="button" data-i18n="io.loadFen">Wczytaj FEN</button>
+          </div>
+          <p id="io-msg" class="io-msg" role="status"></p>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="foot">
+      <span data-i18n="foot.about">Projekt portfolio</span>
+      <span id="stats" class="stats"></span>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
