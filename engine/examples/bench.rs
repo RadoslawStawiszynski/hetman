@@ -18,10 +18,20 @@ fn nps() {
         let r = s.search(
             g.position(),
             &g.hashes(),
-            Limits { max_depth: 9, time_ms: 1e9, max_nodes: u64::MAX },
+            Limits {
+                max_depth: 9,
+                time_ms: 1e9,
+                max_nodes: u64::MAX,
+            },
             0,
         );
-        println!("depth {} nodes {:>9} {:>6.0} ms  best {}", r.depth, r.nodes, r.time_ms, r.best.to_uci());
+        println!(
+            "depth {} nodes {:>9} {:>6.0} ms  best {}",
+            r.depth,
+            r.nodes,
+            r.time_ms,
+            r.best.to_uci()
+        );
         nodes += r.nodes;
         ms += r.time_ms;
     }
