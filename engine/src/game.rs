@@ -71,6 +71,89 @@ impl Game {
         Ok(g)
     }
 
+    /// Parse a PGN string (tags + SAN moves) into a Game.
+    ///
+    /// Supports standard PGN tags, move comments `{...}`, NAGs (`$n`),
+    /// and SAN moves with move numbers.
+    pub fn from_pgn(pgn: &str) -> Result<Game, String> {
+        let mut fen: Option<String> = None;
+        let mut move_text = String::new();
+        let mut in_tags = true;
+
+        for line in pgn.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                if in_tags {
+                    in_tags = false;
+                }
+                continue;
+            }
+            if in_tags {
+                if let Some(rest) = line.strip_prefix('[') {
+                    let rest = rest.trim_end().trim_end_matches(']');
+                    let mut parts = rest.splitn(2, ' ');
+                    let key = parts.next().unwrap_or("");
+                    let val = parts.next().unwrap_or("").trim_matches('"');
+                    if key == "FEN" {
+                        fen = Some(val.to_string());
+                    }
+                }
+            } else {
+                move_text.push_str(line);
+                move_text.push(' ');
+            }
+        }
+
+        // Strip comments {...}
+        let mut no_comments = String::new();
+        let mut in_comment = false;
+        for ch in move_text.chars() {
+            if in_comment {
+                if ch == '}' {
+                    in_comment = false;
+                }
+            } else {
+                match ch {
+                    '{' => in_comment = true,
+                    _ => no_comments.push(ch),
+                }
+            }
+        }
+
+        // Strip NAGs ($ followed by digits)
+        let mut clean = String::new();
+        let mut chars = no_comments.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if ch == '$' {
+                while let Some(&next) = chars.peek() {
+                    if next.is_ascii_digit() {
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+            } else {
+                clean.push(ch);
+            }
+        }
+
+        let mut game = match fen {
+            Some(f) => Game::from_fen(&f)?,
+            None => Game::new(),
+        };
+
+        for token in clean.split_whitespace() {
+            if token.ends_with('.') {
+                continue;
+            }
+            let mv = parse_san(game.position(), token)
+                .ok_or_else(|| format!("illegal move in PGN: {token}"))?;
+            game.play(mv);
+        }
+
+        Ok(game)
+    }
+
     pub fn position(&self) -> &Position {
         &self.pos
     }
@@ -266,4 +349,84 @@ pub fn san(pos: &Position, mv: Move) -> String {
         }
     }
     s
+}
+
+/// Parse a SAN string (e.g. "Nf3", "exd4", "O-O", "e8=Q+") into a [`Move`].
+///
+/// Returns `None` if the string does not correspond to a unique legal move.
+pub fn parse_san(pos: &Position, s: &str) -> Option<Move> {
+    let s = s.trim();
+
+    // Castling
+    if s == "O-O" || s == "0-0" {
+        let king_sq = pos.king[pos.side as usize];
+        return pos
+            .legal_moves()
+            .as_slice()
+            .iter()
+            .copied()
+            .find(|m| m.from() == king_sq && m.to() > m.from() && m.to().abs_diff(m.from()) == 2);
+    }
+    if s == "O-O-O" || s == "0-0-0" {
+        let king_sq = pos.king[pos.side as usize];
+        return pos
+            .legal_moves()
+            .as_slice()
+            .iter()
+            .copied()
+            .find(|m| m.from() == king_sq && m.to() < m.from() && m.to().abs_diff(m.from()) == 2);
+    }
+
+    // Strip check/mate suffix
+    let s = s.trim_end_matches(['+', '#']);
+
+    // Parse promotion
+    let (body, promo) = if let Some(idx) = s.find('=') {
+        let p = match s.as_bytes().get(idx + 1) {
+            Some(b'N') | Some(b'n') => KNIGHT,
+            Some(b'B') | Some(b'b') => BISHOP,
+            Some(b'R') | Some(b'r') => ROOK,
+            Some(b'Q') | Some(b'q') => QUEEN,
+            _ => return None,
+        };
+        (&s[..idx], p)
+    } else {
+        (s, 0u8)
+    };
+
+    // Determine piece kind from first character
+    let (kind, rest) = match body.as_bytes().first() {
+        Some(b'N') | Some(b'n') => (KNIGHT, &body[1..]),
+        Some(b'B') | Some(b'b') => (BISHOP, &body[1..]),
+        Some(b'R') | Some(b'r') => (ROOK, &body[1..]),
+        Some(b'Q') | Some(b'q') => (QUEEN, &body[1..]),
+        Some(b'K') | Some(b'k') => (KING, &body[1..]),
+        _ => (PAWN, body),
+    };
+
+    // Target square is always the last two characters
+    if rest.len() < 2 {
+        return None;
+    }
+    let to = parse_sq(&rest[rest.len() - 2..])?;
+
+    // Middle part may contain disambiguation (file letter or rank digit) and/or 'x'
+    let middle = &rest[..rest.len() - 2];
+    let disambig_file: Option<u8> = middle
+        .bytes()
+        .find(|b| b.is_ascii_lowercase())
+        .map(|b| b - b'a');
+    let disambig_rank: Option<u8> = middle
+        .bytes()
+        .find(|b| b.is_ascii_digit())
+        .map(|b| b - b'1');
+
+    pos.legal_moves().as_slice().iter().copied().find(|m| {
+        let piece = pos.board[m.from() as usize];
+        piece_kind(piece) == kind
+            && m.to() == to
+            && m.promo() == promo
+            && disambig_file.is_none_or(|f| (m.from() & 7) == f)
+            && disambig_rank.is_none_or(|r| (m.from() >> 3) == r)
+    })
 }
