@@ -797,6 +797,65 @@ impl Position {
             .iter()
             .any(|&p| p != 0 && piece_color(p) == color && !matches!(piece_kind(p), PAWN | KING))
     }
+
+    /// Returns the vertically mirrored position with colors swapped.
+    /// The board is reflected across the horizontal midline (rank r → rank 7−r),
+    /// piece colors are exchanged, side to move is flipped, castling rights are
+    /// swapped (K↔k, Q↔q), and the en-passant target is mirrored.
+    /// The Zobrist hash is recomputed from scratch.
+    pub fn mirrored(&self) -> Position {
+        let mut board = [0u8; 64];
+        for (s, &p) in self.board.iter().enumerate() {
+            if p != 0 {
+                let ms = s ^ 56;
+                let color = piece_color(p) ^ 1;
+                let kind = piece_kind(p);
+                board[ms] = make_piece(color, kind);
+            }
+        }
+
+        let side = self.side ^ 1;
+
+        let mut castling = 0u8;
+        if self.castling & CASTLE_WK != 0 {
+            castling |= CASTLE_BK;
+        }
+        if self.castling & CASTLE_WQ != 0 {
+            castling |= CASTLE_BQ;
+        }
+        if self.castling & CASTLE_BK != 0 {
+            castling |= CASTLE_WK;
+        }
+        if self.castling & CASTLE_BQ != 0 {
+            castling |= CASTLE_WQ;
+        }
+
+        let ep = if self.ep >= 0 {
+            ((self.ep as usize) ^ 56) as i8
+        } else {
+            -1
+        };
+
+        let mut king = [0u8; 2];
+        for (s, &p) in board.iter().enumerate() {
+            if p != 0 && piece_kind(p) == KING {
+                king[piece_color(p) as usize] = s as u8;
+            }
+        }
+
+        let mut pos = Position {
+            board,
+            side,
+            castling,
+            ep,
+            halfmove: self.halfmove,
+            fullmove: self.fullmove,
+            hash: 0,
+            king,
+        };
+        pos.hash = pos.compute_hash();
+        pos
+    }
 }
 
 pub fn piece_char(p: u8) -> char {
