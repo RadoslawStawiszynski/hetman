@@ -21,7 +21,8 @@ interfejs w TypeScript bez frameworka.
 
 - **Silnik w Rust**: pełna generacja legalnych ruchów (roszady, bicie w przelocie, promocje, szach, mat, pat),
   remis przez regułę 50 ruchów, trzykrotne powtórzenie i niewystarczający materiał; import/eksport **FEN**, eksport **PGN**
-  (z notacją SAN i znacznikami `+`/`#`).
+  (z notacją SAN i znacznikami `+`/`#`), import **PGN** (`Game::from_pgn`), parsowanie notacji SAN (`parse_san`),
+  diagnostyka generacji ruchów (`perft_divide`).
 - **Wyszukiwanie**: negamax z alfa-beta (PVS), iteracyjne pogłębianie, tablica transpozycji (Zobrist 64-bit), sortowanie
   ruchów (ruch z tablicy, MVV-LVA, ruchy zabójcze, heurystyka historii), wyszukiwanie spokojne (quiescence), null-move,
   LMR, rozszerzenie szacha, limit czasu. **5 poziomów trudności.**
@@ -52,6 +53,7 @@ interfejs w TypeScript bez frameworka.
 | `search.rs` | negamax/PVS, iteracyjne pogłębianie, TT (2^19 wpisów), MVV-LVA, killers, history, quiescence z przycinaniem delta, null-move, reverse futility, LMR, rozszerzenie szacha, mate-distance pruning, wykrywanie powtórzeń na ścieżce, limity czasu i węzłów |
 | `trainer.rs` | porównanie ruchu gracza z najlepszym, klasyfikacja po utracie w centypionach, wykrywanie wzorców (oddany materiał, dopuszczony mat, przegapiony mat/bicie); wynik jest neutralny językowo, teksty buduje UI |
 | `wasm.rs` | API dla JS (`wasm-bindgen`): `WasmGame` (reguły, na wątku głównym) i `HetmanEngine` (wyszukiwanie, w workerze); dane przechodzą jako napisy/JSON |
+| `uci.rs` | interfejs **UCI** (protokół tekstowy): `uci`, `isready`, `position`, `go`, `setoption`, `quit` – gotowy do podpięcia w Cute Chess, Arena i innych GUI |
 
 **Poziomy trudności.** Słabsze poziomy łączą małą głębokość z deterministycznym szumem w ocenie (zależnym od hasza pozycji),
 dzięki czemu popełniają „ludzkie” błędy zamiast grać losowo:
@@ -122,6 +124,7 @@ cargo test --release -- --ignored   # ciężkie perfty (Kiwipete 5, start 6)
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo run --release --example bench    # szybkość i mecze poziomów
+cargo run --release --example uci      # interfejs UCI – podłącz Hetmana jako zewnętrzny silnik w Cute Chess lub Arena
 
 node scripts/verify-wasm.mjs     # ładuje zbudowany WASM w Node: perft, ruch silnika, trener
 node scripts/e2e.mjs             # headless Chrome na zbudowanej stronie (npm run build najpierw)
@@ -170,8 +173,10 @@ client-side and ships as a static site (GitHub Pages workflow included). It grew
 (neural net trained on random games) – only the idea survived, the code is new.
 
 - **Engine**: full legal move generation (castling, en passant, promotion, check/mate/stalemate, 50-move, threefold,
-  insufficient material), FEN import/export, PGN export with SAN. Verified by **perft** against published node counts
-  (start position to depth 6 = 119,060,324; Kiwipete to depth 5 = 193,690,690; positions 3–6) – see the table above.
+  insufficient material), FEN import/export, PGN import/export with SAN, `parse_san`, `perft_divide`. Verified by
+  **perft** against published node counts (start position to depth 6 = 119,060,324; Kiwipete to depth 5 = 193,690,690;
+  positions 3–6) – see the table above. A **UCI** protocol interface (`cargo run --release --example uci`) allows
+  plugging Hetman into Cute Chess, Arena, or any other UCI-compatible GUI.
 - **Search**: negamax/PVS alpha-beta, iterative deepening, Zobrist transposition table, MVV-LVA + killers + history
   ordering, quiescence, null-move, LMR, check extensions, time limit; 5 difficulty levels (depth caps plus deterministic
   evaluation noise for the weak ones).
