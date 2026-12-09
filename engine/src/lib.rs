@@ -6,6 +6,7 @@ pub mod eval;
 pub mod game;
 pub mod search;
 pub mod trainer;
+pub mod uci;
 pub mod wasm;
 pub mod zobrist;
 
