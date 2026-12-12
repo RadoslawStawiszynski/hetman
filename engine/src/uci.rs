@@ -64,7 +64,7 @@ impl UciEngine {
     fn cmd_uci(&self) -> Vec<String> {
         vec![
             "id name Hetman".to_string(),
-            "id author Hetman developers".to_string(),
+            "id author Radosław Stawiszyński".to_string(),
             "uciok".to_string(),
         ]
     }
@@ -83,9 +83,7 @@ impl UciEngine {
             } else {
                 String::new()
             };
-            if let Ok(g) = Game::from_start_and_moves(START_FEN, &moves) {
-                self.game = g;
-            }
+            return self.set_position(START_FEN, &moves);
         } else if let Some(after) = rest.strip_prefix("fen") {
             let after = after.trim();
             let (fen, moves) = if let Some(idx) = after.find(" moves ") {
@@ -96,10 +94,27 @@ impl UciEngine {
             } else {
                 (after.to_string(), String::new())
             };
-            if let Ok(g) = Game::from_start_and_moves(&fen, &moves) {
-                self.game = g;
+            return self.set_position(&fen, &moves);
+        }
+        Vec::new()
+    }
+
+    /// Sets up `fen` and plays `moves` up to the first illegal one, like common
+    /// engines do; problems are reported as `info string` lines.
+    fn set_position(&mut self, fen: &str, moves: &str) -> Vec<String> {
+        let mut game = match Game::from_fen(fen) {
+            Ok(g) => g,
+            Err(e) => return vec![format!("info string invalid position: {e}")],
+        };
+        for mv in moves.split_whitespace() {
+            if !game.play_uci(mv) {
+                self.game = game;
+                return vec![format!(
+                    "info string illegal move {mv}, ignoring it and the rest"
+                )];
             }
         }
+        self.game = game;
         Vec::new()
     }
 
@@ -158,16 +173,19 @@ impl UciEngine {
         }
 
         let pos = self.game.position();
+        if pos.legal_moves().n == 0 {
+            // Checkmate or stalemate: UCI expects a null move.
+            return vec!["bestmove 0000".to_string()];
+        }
         let history = self.game.hashes();
         let limits = Limits {
             max_depth,
             time_ms,
             max_nodes: u64::MAX,
         };
+        // The position is left untouched: per UCI the GUI sends `position`
+        // again before the next `go`.
         let result = self.searcher.search(pos, &history, limits, 0);
-
-        // Play the chosen move to keep internal state consistent.
-        self.game.play(result.best);
 
         let score_str = format_score(result.score);
         let pv_str = result
@@ -190,12 +208,26 @@ impl UciEngine {
 /// Format a centipawn or mate score for the UCI `info` line.
 fn format_score(score: i32) -> String {
     if score > MATE_BOUND {
+        // UCI counts mate in moves, not plies: mate in 1 = 1 ply.
         let plies = (MATE - score) as usize;
-        format!("mate {}", plies / 2)
+        format!("mate {}", plies.div_ceil(2))
     } else if score < -MATE_BOUND {
         let plies = (score + MATE) as usize;
-        format!("mate -{}", plies / 2)
+        format!("mate -{}", plies.div_ceil(2))
     } else {
         format!("cp {score}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mate_scores_count_moves() {
+        assert_eq!(format_score(MATE - 1), "mate 1");
+        assert_eq!(format_score(MATE - 3), "mate 2");
+        assert_eq!(format_score(-(MATE - 2)), "mate -1");
+        assert_eq!(format_score(35), "cp 35");
     }
 }

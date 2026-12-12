@@ -43,3 +43,43 @@ fn uci_finds_mate_in_one() {
         .expect("bestmove line present");
     assert_eq!(bestmove, "bestmove a1a8");
 }
+
+#[test]
+fn uci_go_does_not_change_the_position() {
+    let mut eng = UciEngine::new();
+    eng.handle("position startpos");
+    let first = eng.handle("go depth 3");
+    let second = eng.handle("go depth 3");
+    let best = |r: &[String]| r.iter().find(|l| l.starts_with("bestmove")).cloned();
+    assert_eq!(best(&first), best(&second), "same position, same answer");
+}
+
+#[test]
+fn uci_mate_in_one_reports_mate_1_and_null_move_when_mated() {
+    let mut eng = UciEngine::new();
+    eng.handle("position fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
+    let resp = eng.handle("go depth 3");
+    assert!(resp.iter().any(|l| l.contains("score mate 1")), "{resp:?}");
+    eng.handle("position fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1 moves a1a8");
+    assert_eq!(eng.handle("go depth 3"), vec!["bestmove 0000".to_string()]);
+}
+
+#[test]
+fn uci_reports_invalid_position() {
+    let mut eng = UciEngine::new();
+    eng.handle("position fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
+    let resp = eng.handle("position startpos moves e2e4 e2e5");
+    assert!(
+        resp.iter().any(|l| l.contains("illegal move e2e5")),
+        "{resp:?}"
+    );
+    // The legal prefix (e2e4) was applied, not the previous mate position.
+    let go = eng.handle("go depth 2");
+    assert!(!go.iter().any(|l| l == "bestmove a1a8"), "{go:?}");
+    let resp = eng.handle("position fen not-a-fen");
+    assert!(
+        resp.iter()
+            .any(|l| l.starts_with("info string invalid position")),
+        "{resp:?}"
+    );
+}

@@ -875,6 +875,24 @@ pub fn piece_char(p: u8) -> char {
 }
 
 /// Count leaf nodes of the legal move tree to `depth` plies.
+/// Perft split by first move: `(move, nodes below it)` for every legal move,
+/// sorted by the move's UCI text. The counts sum to `perft(pos, depth)`; comparing
+/// them with another engine pinpoints which move a generator bug hides under.
+pub fn perft_divide(pos: &Position, depth: u32) -> Vec<(Move, u64)> {
+    let mut out: Vec<(Move, u64)> = pos
+        .legal_moves()
+        .as_slice()
+        .iter()
+        .map(|&mv| {
+            let mut next = pos.clone();
+            next.make(mv);
+            (mv, perft(&next, depth.saturating_sub(1)))
+        })
+        .collect();
+    out.sort_by_key(|(mv, _)| mv.to_uci());
+    out
+}
+
 pub fn perft(pos: &Position, depth: u32) -> u64 {
     if depth == 0 {
         return 1;

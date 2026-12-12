@@ -53,7 +53,7 @@ interfejs w TypeScript bez frameworka.
 | `search.rs` | negamax/PVS, iteracyjne pogłębianie, TT (2^19 wpisów), MVV-LVA, killers, history, quiescence z przycinaniem delta, null-move, reverse futility, LMR, rozszerzenie szacha, mate-distance pruning, wykrywanie powtórzeń na ścieżce, limity czasu i węzłów |
 | `trainer.rs` | porównanie ruchu gracza z najlepszym, klasyfikacja po utracie w centypionach, wykrywanie wzorców (oddany materiał, dopuszczony mat, przegapiony mat/bicie); wynik jest neutralny językowo, teksty buduje UI |
 | `wasm.rs` | API dla JS (`wasm-bindgen`): `WasmGame` (reguły, na wątku głównym) i `HetmanEngine` (wyszukiwanie, w workerze); dane przechodzą jako napisy/JSON |
-| `uci.rs` | interfejs **UCI** (protokół tekstowy): `uci`, `isready`, `position`, `go`, `setoption`, `quit` – gotowy do podpięcia w Cute Chess, Arena i innych GUI |
+| `uci.rs` | interfejs **UCI** (protokół tekstowy): `uci`, `isready`, `ucinewgame`, `position`, `go` (`depth`, `movetime`, `wtime`/`btime`/`winc`/`binc`), `quit`; wyszukiwanie jest synchroniczne, więc bez `go infinite` i `stop` – wystarcza do partii w Cute Chess, Arena i innych GUI |
 
 **Poziomy trudności.** Słabsze poziomy łączą małą głębokość z deterministycznym szumem w ocenie (zależnym od hasza pozycji),
 dzięki czemu popełniają „ludzkie” błędy zamiast grać losowo:
